@@ -1,0 +1,1686 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Mapa Guía Chimalhuacán | CASA INOX</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Fuente Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <style>
+        * {
+            box-sizing: border-box;
+            -webkit-tap-highlight-color: transparent;
+        }
+        html, body {
+            font-family: 'Inter', sans-serif;
+            margin: 0;
+            padding: 0;
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: #eef2f6;
+        }
+        /* Contenedor principal del mapa dibujado por código */
+        #map-viewport {
+            position: fixed;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            z-index: 1;
+            overflow: hidden;
+            touch-action: none;
+            cursor: grab;
+            background: #e8eef5;
+        }
+        #map-viewport:active {
+            cursor: grabbing;
+        }
+        #map-stage {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 1600px;
+            height: 1100px;
+            transform-origin: 0 0;
+        }
+        /* Pines personalizados sobre el mapa pintado */
+        .custom-pin {
+            position: absolute;
+            transform: translate(-50%, -50%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 9999px;
+            color: #ffffff;
+            font-weight: 800;
+            box-shadow: 0 4px 12px rgba(15, 23, 42, 0.35);
+            border: 2.5px solid #ffffff;
+            z-index: 10;
+            transition: transform 0.15s ease;
+        }
+        .custom-pin:hover {
+            transform: translate(-50%, -50%) scale(1.12);
+            z-index: 25;
+        }
+        .origin-pin {
+            width: 44px;
+            height: 44px;
+            background: #2563eb;
+            font-size: 16px;
+            z-index: 30;
+            animation: pulseOrigin 2s infinite;
+        }
+        @keyframes pulseOrigin {
+            0% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.65); }
+            70% { box-shadow: 0 0 0 15px rgba(37, 99, 235, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0); }
+        }
+        .place-pin {
+            width: 32px;
+            height: 32px;
+            font-size: 12px;
+        }
+        .pin-label {
+            position: absolute;
+            top: 100%;
+            left: 50%;
+            transform: translateX(-50%);
+            margin-top: 3px;
+            background: rgba(15, 23, 42, 0.86);
+            color: #fff;
+            font-size: 9px;
+            font-weight: 700;
+            padding: 1px 6px;
+            border-radius: 9999px;
+            white-space: nowrap;
+            pointer-events: none;
+            box-shadow: 0 2px 5px rgba(0,0,0,0.2);
+        }
+        /* Ocultar scrollbars en chips rápidos */
+        .no-scrollbar::-webkit-scrollbar { display: none; }
+        .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+        /* Transición suave para el panel inferior */
+        #bottom-sheet {
+            transition: height 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+    </style>
+</head>
+<body class="relative w-full h-full select-none">
+
+    <!-- =======================================================================
+         MODAL DE INICIO RÁPIDO CON SOLO EL NOMBRE
+    ======================================================================== -->
+    <div id="name-modal" class="fixed inset-0 z-50 bg-slate-950/65 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-sm p-5 space-y-4">
+            <div class="flex items-center gap-3">
+                <div class="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shadow-md shrink-0">
+                    <i class="fa-solid fa-map-location-dot text-lg"></i>
+                </div>
+                <div>
+                    <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">Acceso rápido</span>
+                    <h2 class="text-base font-extrabold text-slate-900 leading-tight">Mapa Guía Chimalhuacán</h2>
+                </div>
+            </div>
+
+            <p class="text-xs text-slate-600 leading-relaxed">
+                Escribe tu nombre para entrar al mapa desde <strong class="text-slate-800">CASA INOX</strong> y ver tu saludo personalizado en la pantalla.
+            </p>
+
+            <form onsubmit="submitUserName(event)" class="space-y-3">
+                <div>
+                    <label for="user-name-input" class="block text-xs font-bold text-slate-700 mb-1">¿Cómo te llamas?</label>
+                    <input id="user-name-input" type="text" required maxlength="32"
+                        placeholder="Ej. Carlos, Valeria, Invitado..."
+                        class="w-full px-3.5 py-2.5 rounded-xl border border-slate-300 text-sm text-slate-900 placeholder-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500 focus:border-blue-500">
+                </div>
+                <button type="submit"
+                    class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-sm font-extrabold shadow-md active:scale-[0.99] transition">
+                    Entrar al mapa
+                </button>
+            </form>
+        </div>
+    </div>
+
+    <!-- =======================================================================
+         MAPA PROPIO PINTADO CON CÓDIGO VECTORIAL (CHIMALHUACÁN)
+    ======================================================================== -->
+    <div id="map-viewport">
+        <div id="map-stage">
+            <!-- SVG de calles, colonias, cerro, canal, zonas rojas y caminito -->
+            <svg id="chimalhuacan-svg" viewBox="0 0 1600 1100" width="1600" height="1100" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                    <pattern id="cityGrid" width="80" height="80" patternUnits="userSpaceOnUse">
+                        <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#dbe3ec" stroke-width="1"/>
+                        <path d="M 40 0 L 40 80 M 0 40 L 80 40" fill="none" stroke="#e4ebf2" stroke-width="0.7"/>
+                    </pattern>
+                </defs>
+
+                <!-- Fondo urbano base -->
+                <rect width="1600" height="1100" fill="#eef2f7"/>
+                <rect width="1600" height="1100" fill="url(#cityGrid)"/>
+
+                <!-- Bloques de colonias y áreas verdes/cerro -->
+                <g id="map-zones">
+                    <!-- Cerro Chimalhuache al sureste -->
+                    <polygon points="1080,680 1560,620 1580,1060 1020,1060" fill="#d6e6d5" stroke="#b6d1b5" stroke-width="2"/>
+                    <text x="1310" y="880" fill="#4d7c4f" font-size="22" font-weight="800" text-anchor="middle" opacity="0.75">CERRO CHIMALHUACHE</text>
+
+                    <!-- Zona Comercial / Plaza Chimalhuacán -->
+                    <rect x="860" y="340" width="260" height="190" rx="18" fill="#e0ecf8" stroke="#bfd4ea" stroke-width="1.5"/>
+                    <text x="990" y="438" fill="#476c94" font-size="14" font-weight="700" text-anchor="middle">PLAZA CHIMALHUACÁN</text>
+
+                    <!-- Zona Ciudad Jardín / Oriente -->
+                    <rect x="180" y="150" width="320" height="220" rx="18" fill="#e4eee6" stroke="#c3dac7" stroke-width="1.5"/>
+                    <text x="340" y="265" fill="#4b7554" font-size="15" font-weight="700" text-anchor="middle">CIUDAD JARDÍN · ORIENTE</text>
+
+                    <!-- Cabecera Municipal -->
+                    <rect x="1140" y="240" width="280" height="210" rx="18" fill="#ece8f6" stroke="#d2c9ea" stroke-width="1.5"/>
+                    <text x="1280" y="348" fill="#5e4f8a" font-size="15" font-weight="700" text-anchor="middle">CABECERA MUNICIPAL</text>
+
+                    <!-- Etiquetas de colonias -->
+                    <text x="640" y="420" fill="#64748b" font-size="16" font-weight="800" opacity="0.75">SAN LORENZO</text>
+                    <text x="590" y="760" fill="#64748b" font-size="15" font-weight="700" opacity="0.7">GUERRERO CHIMALLI</text>
+                    <text x="930" y="790" fill="#64748b" font-size="15" font-weight="700" opacity="0.7">EMBARCADERO</text>
+                    <text x="310" y="610" fill="#64748b" font-size="15" font-weight="700" opacity="0.7">XOCHIACA</text>
+                </g>
+
+                <!-- Calles secundarias y de colonia pintadas por código -->
+                <g id="minor-streets" stroke="#ffffff" stroke-linecap="round" opacity="0.96">
+                    <!-- Calles horizontales principales de colonia -->
+                    <g stroke-width="5">
+                        <line x1="200" y1="300" x2="1400" y2="300"/>
+                        <line x1="200" y1="540" x2="1400" y2="540"/>
+                        <line x1="200" y1="720" x2="1350" y2="720"/>
+                    </g>
+                    <!-- Calles verticales principales de colonia -->
+                    <g stroke-width="5">
+                        <line x1="420" y1="140" x2="420" y2="920"/>
+                        <line x1="820" y1="140" x2="820" y2="920"/>
+                        <line x1="1180" y1="140" x2="1180" y2="850"/>
+                    </g>
+                    <!-- Calles locales adicionales -->
+                    <g stroke-width="3.5">
+                        <line x1="220" y1="375" x2="1360" y2="375"/>
+                        <line x1="240" y1="625" x2="1340" y2="625"/>
+                        <line x1="260" y1="810" x2="1260" y2="810"/>
+                        <line x1="220" y1="900" x2="1150" y2="900"/>
+                        <line x1="310" y1="160" x2="310" y2="880"/>
+                        <line x1="560" y1="160" x2="560" y2="900"/>
+                        <line x1="1060" y1="160" x2="1060" y2="860"/>
+                        <line x1="1300" y1="180" x2="1300" y2="780"/>
+                        <line x1="720" y1="160" x2="720" y2="920"/>
+                    </g>
+                    <!-- Calles de cierre y diagonales locales -->
+                    <g stroke-width="2.5" opacity="0.82">
+                        <line x1="250" y1="260" x2="1340" y2="260"/>
+                        <line x1="250" y1="498" x2="1340" y2="498"/>
+                        <line x1="250" y1="582" x2="1340" y2="582"/>
+                        <line x1="250" y1="672" x2="1320" y2="672"/>
+                        <line x1="250" y1="765" x2="1280" y2="765"/>
+                        <line x1="365" y1="180" x2="365" y2="860"/>
+                        <line x1="490" y1="180" x2="490" y2="880"/>
+                        <line x1="635" y1="180" x2="635" y2="880"/>
+                        <line x1="890" y1="180" x2="890" y2="880"/>
+                        <line x1="1120" y1="180" x2="1120" y2="840"/>
+                        <line x1="1240" y1="200" x2="1240" y2="760"/>
+                    </g>
+                </g>
+
+                <!-- Nombres de calles locales en el mapa pintado -->
+                <g id="street-labels" fill="#64748b" font-size="10" font-weight="700" opacity="0.88">
+                    <text x="450" y="294">C. Vicente Guerrero</text>
+                    <text x="1080" y="294">C. Morelos</text>
+                    <text x="260" y="370">C. Aztecas</text>
+                    <text x="740" y="370">C. 16 de Septiembre</text>
+                    <text x="440" y="534">C. Sindicalismo</text>
+                    <text x="840" y="534">C. Patos</text>
+                    <text x="260" y="620">C. Reforma</text>
+                    <text x="1080" y="620">C. Independencia</text>
+                    <text x="440" y="714">C. Progreso</text>
+                    <text x="840" y="714">C. Embarcadero</text>
+                    <text x="330" y="805">C. Xochiaca</text>
+                    <text x="740" y="805">C. Chimalli</text>
+                </g>
+
+                <!-- Avenidas principales de Chimalhuacán -->
+                <g id="major-avenues" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                    <!-- Av. Bordo de Xochiaca -->
+                    <path d="M 120 220 L 1460 220" stroke="#facc15" stroke-width="11"/>
+                    <path d="M 120 220 L 1460 220" stroke="#fef08a" stroke-width="4"/>
+                    <text x="240" y="206" fill="#854d0e" font-size="13" font-weight="800">AV. BORDO DE XOCHIACA</text>
+
+                    <!-- Av. de las Torres (donde está CASA INOX) -->
+                    <path d="M 220 455 L 1380 455" stroke="#f59e0b" stroke-width="12"/>
+                    <path d="M 220 455 L 1380 455" stroke="#fde68a" stroke-width="4"/>
+                    <text x="530" y="440" fill="#92400e" font-size="14" font-weight="800">AV. DE LAS TORRES</text>
+
+                    <!-- Av. del Peñón -->
+                    <path d="M 960 120 L 960 980" stroke="#f59e0b" stroke-width="12"/>
+                    <path d="M 960 120 L 960 980" stroke="#fde68a" stroke-width="4"/>
+                    <text x="974" y="615" fill="#92400e" font-size="13" font-weight="800">AV. DEL PEÑÓN</text>
+
+                    <!-- Av. Nezahualcóyotl -->
+                    <path d="M 520 140 L 760 960" stroke="#eab308" stroke-width="10"/>
+                    <path d="M 520 140 L 760 960" stroke="#fef9c3" stroke-width="3.5"/>
+                    <text x="655" y="670" fill="#854d0e" font-size="13" font-weight="800" transform="rotate(73 655 670)">AV. NEZAHUALCÓYOTL</text>
+                </g>
+
+                <!-- Capa de círculos de zonas rojas -->
+                <g id="svg-danger-layer"></g>
+
+                <!-- Capa del caminito trazado desde CASA INOX -->
+                <g id="svg-route-layer"></g>
+            </svg>
+
+            <!-- Capa de marcadores HTML interactivos -->
+            <div id="svg-pins-layer" class="absolute inset-0 pointer-events-none"></div>
+        </div>
+    </div>
+
+    <!-- Botones flotantes de zoom/centrar en el mapa -->
+    <div class="fixed right-3 z-20 flex flex-col gap-2" style="top: 190px;">
+        <button onclick="zoomMap(1.18)" title="Acercar"
+            class="w-10 h-10 rounded-xl bg-white/95 hover:bg-white text-slate-800 shadow-lg border border-slate-200 flex items-center justify-center font-bold active:scale-95 transition">
+            <i class="fa-solid fa-plus text-sm"></i>
+        </button>
+        <button onclick="zoomMap(0.84)" title="Alejar"
+            class="w-10 h-10 rounded-xl bg-white/95 hover:bg-white text-slate-800 shadow-lg border border-slate-200 flex items-center justify-center font-bold active:scale-95 transition">
+            <i class="fa-solid fa-minus text-sm"></i>
+        </button>
+        <button onclick="resetToOrigin()" title="Centrar en CASA INOX"
+            class="w-10 h-10 rounded-xl bg-blue-600 hover:bg-blue-500 text-white shadow-lg flex items-center justify-center font-bold active:scale-95 transition">
+            <i class="fa-solid fa-crosshairs text-sm"></i>
+        </button>
+    </div>
+
+    <!-- =======================================================================
+         1. BARRA SUPERIOR FLOTANTE: SALUDO + ORIGEN + PESTAÑITA DE FILTROS + BUSCADOR
+    ======================================================================== -->
+    <header class="fixed top-0 left-0 right-0 z-30 p-3 sm:p-4 pointer-events-none">
+        <div class="max-w-3xl mx-auto space-y-2 pointer-events-auto">
+
+            <!-- Barra superior de saludo "Hola, [Nombre]" -->
+            <div class="flex items-center justify-between gap-2 px-1">
+                <div class="inline-flex items-center gap-2 bg-slate-900/90 text-white backdrop-blur-md px-3 py-1 rounded-full shadow-md border border-slate-700/80">
+                    <span class="w-2 h-2 rounded-full bg-emerald-400"></span>
+                    <span id="greeting-text" class="text-xs font-extrabold">Hola, Invitado</span>
+                </div>
+
+                <button onclick="openNameModal()"
+                    class="inline-flex items-center gap-1.5 bg-white/95 hover:bg-white text-slate-700 backdrop-blur-md px-2.5 py-1 rounded-full shadow-sm border border-slate-200/90 text-[11px] font-bold active:scale-95 transition">
+                    <i class="fa-solid fa-user-pen text-blue-600 text-[10px]"></i>
+                    <span>Cambiar nombre</span>
+                </button>
+            </div>
+
+            <!-- Tarjeta de punto de partida + botón de vista + pestañita de filtros -->
+            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-lg border border-slate-200/80 p-2.5 flex items-center justify-between gap-2">
+                <button onclick="resetToOrigin()" class="flex items-center gap-2.5 text-left min-w-0 flex-1 active:scale-[0.99] transition">
+                    <div class="w-9 h-9 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-sm">
+                        <i class="fa-solid fa-industry text-sm"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-extrabold uppercase tracking-wider text-blue-600">Punto de partida</span>
+                            <span class="text-[10px] bg-blue-50 text-blue-700 px-1.5 py-0.5 rounded-full font-semibold">San Lorenzo</span>
+                        </div>
+                        <p class="text-xs sm:text-sm font-bold text-slate-900 truncate">CASA INOX · Av. de las Torres MZ 052</p>
+                    </div>
+                </button>
+
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <!-- Alternar vista calles / aérea -->
+                    <button onclick="toggleMapLayer()" id="btn-layer-mode" title="Cambiar vista de mapa"
+                        class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1 active:scale-95 transition">
+                        <i id="layer-icon" class="fa-solid fa-layer-group text-blue-600"></i>
+                        <span id="layer-label" class="hidden sm:inline">Calles</span>
+                    </button>
+
+                    <!-- Sincronizar datos externos desde lugares.json -->
+                    <button onclick="syncExternalPlaces(true)" id="btn-sync-places" title="Actualizar lugares y zonas rojas"
+                        class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold flex items-center gap-1 active:scale-95 transition">
+                        <i id="sync-icon" class="fa-solid fa-rotate text-emerald-600"></i>
+                        <span class="hidden sm:inline">Actualizar</span>
+                    </button>
+
+                    <!-- Pestañita desplegable de Filtros -->
+                    <button onclick="toggleFilterDrawer()" id="btn-filter-tab"
+                        class="px-3 py-2 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm active:scale-95 transition">
+                        <i class="fa-solid fa-sliders text-amber-400"></i>
+                        <span>Filtros</span>
+                        <i id="filter-chevron" class="fa-solid fa-chevron-down text-[10px] transition-transform duration-200"></i>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Pestañita desplegable con filtros detallados -->
+            <div id="filter-drawer" class="hidden bg-white/95 backdrop-blur-md rounded-2xl shadow-xl border border-slate-200 p-3 space-y-2.5">
+                <div class="flex items-center justify-between">
+                    <span class="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                        <i class="fa-solid fa-route text-blue-600"></i> Elige qué quieres buscar desde CASA INOX
+                    </span>
+                    <button onclick="toggleFilterDrawer()" class="text-xs text-slate-500 hover:text-slate-800 font-semibold px-2 py-0.5 rounded-lg hover:bg-slate-100">
+                        Cerrar
+                    </button>
+                </div>
+
+                <div class="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                    <button onclick="selectCategory('all'); toggleFilterDrawer();" data-cat="all"
+                        class="drawer-cat-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-1 bg-slate-900 text-white border-slate-900">
+                        <i class="fa-solid fa-layer-group text-sm text-amber-400"></i>
+                        <span class="text-xs font-bold">Todos</span>
+                        <span class="text-[10px] opacity-75">Ver todo el mapa</span>
+                    </button>
+
+                    <button onclick="selectCategory('cafe'); toggleFilterDrawer();" data-cat="cafe"
+                        class="drawer-cat-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-1 bg-white text-slate-800 border-slate-200 hover:border-emerald-400">
+                        <i class="fa-solid fa-mug-hot text-sm text-emerald-600"></i>
+                        <span class="text-xs font-bold">Cafeterías</span>
+                        <span class="text-[10px] text-slate-500">Starbucks y café</span>
+                    </button>
+
+                    <button onclick="selectCategory('restaurant'); toggleFilterDrawer();" data-cat="restaurant"
+                        class="drawer-cat-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-1 bg-white text-slate-800 border-slate-200 hover:border-amber-400">
+                        <i class="fa-solid fa-utensils text-sm text-amber-500"></i>
+                        <span class="text-xs font-bold">Restaurantes</span>
+                        <span class="text-[10px] text-slate-500">Comida y mesas</span>
+                    </button>
+
+                    <button onclick="selectCategory('bank'); toggleFilterDrawer();" data-cat="bank"
+                        class="drawer-cat-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-1 bg-white text-slate-800 border-slate-200 hover:border-indigo-400">
+                        <i class="fa-solid fa-building-columns text-sm text-indigo-600"></i>
+                        <span class="text-xs font-bold">Bancos / ATM</span>
+                        <span class="text-[10px] text-slate-500">Sucursales y cajeros</span>
+                    </button>
+
+                    <button onclick="selectCategory('danger'); toggleFilterDrawer();" data-cat="danger"
+                        class="drawer-cat-btn p-2.5 rounded-xl border text-left transition flex flex-col gap-1 bg-white text-slate-800 border-slate-200 hover:border-rose-400 col-span-2 sm:col-span-1">
+                        <i class="fa-solid fa-triangle-exclamation text-sm text-rose-600"></i>
+                        <span class="text-xs font-bold">Zonas Rojas</span>
+                        <span class="text-[10px] text-slate-500">Precaución vial/peatonal</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Barra de búsqueda rápida -->
+            <div class="bg-white/95 backdrop-blur-md rounded-2xl shadow-md border border-slate-200/80 px-3 py-2 flex items-center gap-2">
+                <i class="fa-solid fa-magnifying-glass text-slate-400 text-sm"></i>
+                <input id="search-input" type="text" oninput="handleSearch(this.value)"
+                    placeholder="Buscar Starbucks, BBVA, tacos, Av. del Peñón, Bordo..."
+                    class="w-full bg-transparent text-xs sm:text-sm text-slate-800 placeholder-slate-400 focus:outline-none">
+                <button id="clear-search-btn" onclick="clearSearch()" class="hidden text-slate-400 hover:text-slate-700 text-xs p-1">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+
+            <!-- Chips horizontales de acceso directo -->
+            <div class="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+                <button onclick="selectCategory('all')" data-chip="all"
+                    class="quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-slate-900 text-white transition">
+                    <i class="fa-solid fa-map-location-dot mr-1"></i> Todo
+                </button>
+                <button onclick="selectCategory('cafe')" data-chip="cafe"
+                    class="quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-white/95 text-slate-700 border border-slate-200 hover:border-emerald-400 transition">
+                    <i class="fa-solid fa-mug-hot text-emerald-600 mr-1"></i> Cafeterías
+                </button>
+                <button onclick="selectCategory('restaurant')" data-chip="restaurant"
+                    class="quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-white/95 text-slate-700 border border-slate-200 hover:border-amber-400 transition">
+                    <i class="fa-solid fa-utensils text-amber-500 mr-1"></i> Restaurantes
+                </button>
+                <button onclick="selectCategory('bank')" data-chip="bank"
+                    class="quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-white/95 text-slate-700 border border-slate-200 hover:border-indigo-400 transition">
+                    <i class="fa-solid fa-building-columns text-indigo-600 mr-1"></i> Bancos y Cajeros
+                </button>
+                <button onclick="selectCategory('danger')" data-chip="danger"
+                    class="quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-white/95 text-rose-700 border border-rose-200 hover:bg-rose-50 transition">
+                    <i class="fa-solid fa-triangle-exclamation text-rose-600 mr-1"></i> Zonas Rojas
+                </button>
+            </div>
+
+            <!-- Banner flotante de caminito activo desde CASA INOX -->
+            <div id="route-banner" class="hidden bg-slate-900/95 text-white backdrop-blur-md rounded-2xl shadow-xl p-3 border border-slate-700">
+                <div class="flex items-start justify-between gap-2">
+                    <div class="min-w-0">
+                        <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-sky-400">
+                            <i class="fa-solid fa-diamond-turn-right"></i> Camino trazado desde CASA INOX
+                        </div>
+                        <h3 id="route-dest-name" class="text-sm font-extrabold truncate mt-0.5">Destino</h3>
+                        <p id="route-dest-addr" class="text-[11px] text-slate-300 truncate">Dirección</p>
+                    </div>
+                    <button onclick="clearActiveRoute()" title="Quitar caminito"
+                        class="w-7 h-7 rounded-lg bg-white/10 hover:bg-white/20 flex items-center justify-center text-slate-200 shrink-0">
+                        <i class="fa-solid fa-xmark text-xs"></i>
+                    </button>
+                </div>
+
+                <div class="mt-2.5 pt-2 border-t border-white/10 flex items-center justify-between gap-2 flex-wrap">
+                    <div class="flex items-center gap-3 text-xs">
+                        <span><strong id="route-dist" class="text-sky-300">-- km</strong></span>
+                        <span><i class="fa-solid fa-car text-slate-400 mr-1"></i><strong id="route-drive">-- min</strong></span>
+                        <span><i class="fa-solid fa-person-walking text-slate-400 mr-1"></i><strong id="route-walk">-- min</strong></span>
+                    </div>
+
+                    <a id="btn-open-gmaps-dir" href="#" target="_blank" rel="noopener noreferrer"
+                        class="px-3 py-1.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold flex items-center gap-1.5 shadow transition">
+                        <i class="fa-solid fa-location-arrow"></i> Abrir ruta en Maps
+                    </a>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- =======================================================================
+         2. PANEL INFERIOR DESLIZABLE CON LISTA DE LUGARES ORDENADOS POR CERCANÍA
+    ======================================================================== -->
+    <section id="bottom-sheet"
+        class="fixed bottom-0 left-0 right-0 z-20 bg-white rounded-t-3xl shadow-2xl border-t border-slate-200 max-w-3xl mx-auto flex flex-col"
+        style="height: 41vh; max-height: 76vh;">
+
+        <!-- Mango para expandir/contraer lista -->
+        <div onclick="toggleSheetExpand()" class="pt-2.5 pb-2 px-4 cursor-pointer flex flex-col items-center border-b border-slate-100 shrink-0">
+            <div class="w-10 h-1.5 rounded-full bg-slate-300 mb-2"></div>
+            <div class="w-full flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <span id="sheet-title" class="text-sm font-extrabold text-slate-900">Todos los puntos</span>
+                    <span id="sheet-count-badge" class="text-[11px] font-bold bg-slate-100 text-slate-700 px-2 py-0.5 rounded-full">0</span>
+                </div>
+                <span class="text-[11px] font-semibold text-blue-600 flex items-center gap-1">
+                    <span id="sheet-toggle-text">Expandir lista</span>
+                    <i id="sheet-toggle-icon" class="fa-solid fa-chevron-up text-[10px]"></i>
+                </span>
+            </div>
+        </div>
+
+        <!-- Contenedor scrollable de tarjetas -->
+        <div id="places-list" class="p-3 sm:p-4 space-y-2.5 overflow-y-auto flex-1 bg-slate-50/70"></div>
+    </section>
+
+    <!-- =======================================================================
+         3. LÓGICA DE ACCESO POR NOMBRE, MAPA, CATÁLOGO Y TRAZADO DE RUTA
+    ======================================================================== -->
+    <script>
+        // Punto de partida obligatorio: CASA INOX
+        const ORIGIN = {
+            name: "CASA INOX",
+            address: "Avenida de las Torres MZ 052, San Lorenzo, Chimalhuacán, Méx.",
+            lat: 19.4238,
+            lng: -98.9524
+        };
+
+        // Catálogo ampliado (12+ puntos por categoría) en Chimalhuacán y zonas cercanas
+        const PLACES = [
+            // ================= CAFETERÍAS Y STARBUCKS (13) =================
+            {
+                id: "cafe-1",
+                category: "cafe",
+                name: "Starbucks Plaza Chimalhuacán",
+                badge: "Cafetería · Prestigio",
+                address: "Av. del Peñón MZ 1, Plaza Chimalhuacán, Chimalhuacán",
+                lat: 19.4286,
+                lng: -98.9432,
+                hours: "07:00 - 22:00",
+                note: "Cafetería de cadena reconocida con servicio en salón, para llevar y Wi-Fi."
+            },
+            {
+                id: "cafe-2",
+                category: "cafe",
+                name: "Starbucks Ciudad Jardín",
+                badge: "Cafetería · Prestigio",
+                address: "Av. Bordo de Xochiaca, Ciudad Jardín, Chimalhuacán",
+                lat: 19.4368,
+                lng: -98.9612,
+                hours: "07:00 - 22:30",
+                note: "Sucursal moderna con ambiente tranquilo, café de especialidad y bebidas frías."
+            },
+            {
+                id: "cafe-3",
+                category: "cafe",
+                name: "The Italian Coffee · Corredor Peñón",
+                badge: "Cafetería · Prestigio",
+                address: "Av. del Peñón, Sta. María Nativitas, Chimalhuacán",
+                lat: 19.4264,
+                lng: -98.9478,
+                hours: "07:30 - 21:30",
+                note: "Café de grano, frappés y repostería en corredor comercial transitado."
+            },
+            {
+                id: "cafe-4",
+                category: "cafe",
+                name: "Punta del Cielo Café · Zona Comercial",
+                badge: "Cafetería · Prestigio",
+                address: "Av. Nezahualcóyotl, San Lorenzo, Chimalhuacán",
+                lat: 19.4212,
+                lng: -98.9565,
+                hours: "08:00 - 21:00",
+                note: "Café mexicano de altura con opciones de espresso, capuchino y panadería."
+            },
+            {
+                id: "cafe-5",
+                category: "cafe",
+                name: "Cielito Querido Café · Plaza Sur",
+                badge: "Cafetería · Prestigio",
+                address: "Av. del Peñón, Barrio Xochitenco, Chimalhuacán",
+                lat: 19.4184,
+                lng: -98.9449,
+                hours: "07:30 - 21:30",
+                note: "Estilo moderno, bebidas de temporada y área cómoda para trabajar o charlar."
+            },
+            {
+                id: "cafe-6",
+                category: "cafe",
+                name: "Café & Crepas Cabecera",
+                badge: "Cafetería",
+                address: "Vicente Guerrero, Cabecera Municipal, Chimalhuacán",
+                lat: 19.4335,
+                lng: -98.9495,
+                hours: "08:30 - 21:00",
+                note: "Cafetería local con café de olla, americano, crepas dulces y saladas."
+            },
+            {
+                id: "cafe-7",
+                category: "cafe",
+                name: "Terraza Café Guerrero Chimalli",
+                badge: "Cafetería",
+                address: "Av. Sindicalismo, Guerrero Chimalli, Chimalhuacán",
+                lat: 19.4152,
+                lng: -98.9538,
+                hours: "08:00 - 21:30",
+                note: "Buena opción de café caliente y postres al sur del municipio."
+            },
+            {
+                id: "cafe-8",
+                category: "cafe",
+                name: "Starbucks Plaza Sendero / Acceso Oriente",
+                badge: "Cafetería · Prestigio",
+                address: "Av. Bordo de Xochiaca, Zona Limítrofe Oriente",
+                lat: 19.4395,
+                lng: -98.9675,
+                hours: "07:00 - 22:00",
+                note: "Amplio estacionamiento y servicio rápido sobre vialidad principal."
+            },
+            {
+                id: "cafe-9",
+                category: "cafe",
+                name: "Café de la Plaza · San Pedro",
+                badge: "Cafetería",
+                address: "Av. Morelos, San Pedro, Chimalhuacán",
+                lat: 19.4312,
+                lng: -98.9542,
+                hours: "08:00 - 20:30",
+                note: "Café recién molido y pan dulce tradicional en zona céntrica."
+            },
+            {
+                id: "cafe-10",
+                category: "cafe",
+                name: "Bistro & Café Av. de las Torres",
+                badge: "Cafetería",
+                address: "Av. de las Torres, San Lorenzo, Chimalhuacán",
+                lat: 19.4259,
+                lng: -98.9511,
+                hours: "07:30 - 20:30",
+                note: "Cerca de CASA INOX para café matutino, baguettes y malteadas."
+            },
+            {
+                id: "cafe-11",
+                category: "cafe",
+                name: "Espresso & Brunch Embarcadero",
+                badge: "Cafetería",
+                address: "Av. del Peñón, Embarcadero, Chimalhuacán",
+                lat: 19.4126,
+                lng: -98.9482,
+                hours: "08:00 - 20:00",
+                note: "Cafetería casual con bebidas frías, paninis y desayunos ligeros."
+            },
+            {
+                id: "cafe-12",
+                category: "cafe",
+                name: "Café del Parque · Xochiaca",
+                badge: "Cafetería",
+                address: "Av. Patos, Xochiaca, Chimalhuacán",
+                lat: 19.4294,
+                lng: -98.9634,
+                hours: "08:00 - 21:00",
+                note: "Cafetería de barrio con buen ambiente y precios accesibles."
+            },
+            {
+                id: "cafe-13",
+                category: "cafe",
+                name: "Latte & Co. · Sta. Elena",
+                badge: "Cafetería",
+                address: "Av. Nezahualcóyotl, Sta. Elena, Chimalhuacán",
+                lat: 19.4178,
+                lng: -98.9602,
+                hours: "08:00 - 21:00",
+                note: "Bebidas con café, matcha y postres en corredor concurrido."
+            },
+
+            // ================= RESTAURANTES (13) =================
+            {
+                id: "rest-1",
+                category: "restaurant",
+                name: "Toks · Corredor Peñón",
+                badge: "Restaurante Familiar",
+                address: "Av. del Peñón, Plaza Chimalhuacán, Chimalhuacán",
+                lat: 19.4281,
+                lng: -98.9440,
+                hours: "07:00 - 22:00",
+                note: "Desayunos, comidas corridas, enchiladas y comida casera."
+            },
+            {
+                id: "rest-2",
+                category: "restaurant",
+                name: "Vips · Zona Comercial",
+                badge: "Restaurante Familiar",
+                address: "Av. del Peñón, Sta. María Nativitas, Chimalhuacán",
+                lat: 19.4251,
+                lng: -98.9465,
+                hours: "07:00 - 22:30",
+                note: "Menú amplio para desayuno, comida o cena en familia o equipo de trabajo."
+            },
+            {
+                id: "rest-3",
+                category: "restaurant",
+                name: "La Casa de Toño · Zona Oriente",
+                badge: "Comida Mexicana",
+                address: "Av. Bordo de Xochiaca, Ciudad Jardín, Chimalhuacán",
+                lat: 19.4375,
+                lng: -98.9598,
+                hours: "07:00 - 23:00",
+                note: "Pozole, enchiladas, quesadillas y chilaquiles con servicio ágil."
+            },
+            {
+                id: "rest-4",
+                category: "restaurant",
+                name: "Bisquets Obregón · Av. del Peñón",
+                badge: "Restaurante Familiar",
+                address: "Av. del Peñón, Barrio Xochitenco, Chimalhuacán",
+                lat: 19.4192,
+                lng: -98.9458,
+                hours: "07:30 - 21:30",
+                note: "Platillos tradicionales mexicanos, bisquets y comida de diario."
+            },
+            {
+                id: "rest-5",
+                category: "restaurant",
+                name: "Italianni's · Plaza Comercial",
+                badge: "Restaurante · Pastas y Pizzas",
+                address: "Av. Bordo de Xochiaca, Ciudad Jardín, Chimalhuacán",
+                lat: 19.4361,
+                lng: -98.9624,
+                hours: "12:30 - 22:00",
+                note: "Pastas, lasañas, pizzas y ensaladas para comidas de negocios o reuniones."
+            },
+            {
+                id: "rest-6",
+                category: "restaurant",
+                name: "Mariscos El Puerto · Av. de las Torres",
+                badge: "Mariscos",
+                address: "Av. de las Torres, San Lorenzo, Chimalhuacán",
+                lat: 19.4246,
+                lng: -98.9535,
+                hours: "10:30 - 19:00",
+                note: "Cocteles, mojarras, filetes y tostadas de mariscos cerca de CASA INOX."
+            },
+            {
+                id: "rest-7",
+                category: "restaurant",
+                name: "El Fogón de Don Pepe · Cabecera",
+                badge: "Carnes y Parrilla",
+                address: "Av. Morelos, Cabecera Municipal, Chimalhuacán",
+                lat: 19.4342,
+                lng: -98.9486,
+                hours: "09:00 - 20:30",
+                note: "Cortes, cecina, tacos y comida tradicional en el centro del municipio."
+            },
+            {
+                id: "rest-8",
+                category: "restaurant",
+                name: "Restaurante Embarcadero · Peñón",
+                badge: "Comida Mexicana",
+                address: "Av. del Peñón, Embarcadero, Chimalhuacán",
+                lat: 19.4119,
+                lng: -98.9475,
+                hours: "08:30 - 19:30",
+                note: "Platillos regionales y comida casera al sur de Chimalhuacán."
+            },
+            {
+                id: "rest-9",
+                category: "restaurant",
+                name: "Tacos & Parrilla San Lorenzo",
+                badge: "Tacos y Antojitos",
+                address: "Av. de las Torres, San Lorenzo, Chimalhuacán",
+                lat: 19.4225,
+                lng: -98.9502,
+                hours: "13:00 - 23:00",
+                note: "Tacos al pastor, suadero, bistec y gringas muy cerca del punto de partida."
+            },
+            {
+                id: "rest-10",
+                category: "restaurant",
+                name: "Fonda & Cocina Económica Neza",
+                badge: "Comida Corrida",
+                address: "Av. Nezahualcóyotl, San Lorenzo, Chimalhuacán",
+                lat: 19.4204,
+                lng: -98.9554,
+                hours: "08:30 - 18:00",
+                note: "Menú del día con sopa, arroz, guisado y agua fresca a buen precio."
+            },
+            {
+                id: "rest-11",
+                category: "restaurant",
+                name: "Pizzería & Trattoria Chimalli",
+                badge: "Pizzas y Pastas",
+                address: "Av. Sindicalismo, Guerrero Chimalli, Chimalhuacán",
+                lat: 19.4161,
+                lng: -98.9522,
+                hours: "12:00 - 22:00",
+                note: "Pizzas a la piedra, alitas y pastas para llevar o comer en sitio."
+            },
+            {
+                id: "rest-12",
+                category: "restaurant",
+                name: "Barbacoa & Consomé Tradicional",
+                badge: "Fin de Semana / Mañanas",
+                address: "Av. Patos, Xochiaca, Chimalhuacán",
+                lat: 19.4305,
+                lng: -98.9618,
+                hours: "07:30 - 16:00",
+                note: "Barbacoa suave, consomé caliente y tacos dorados en zona de Xochiaca."
+            },
+            {
+                id: "rest-13",
+                category: "restaurant",
+                name: "Asadero & Pollos al Carbón Peñón",
+                badge: "Pollo y Asados",
+                address: "Av. del Peñón, Sta. María Nativitas, Chimalhuacán",
+                lat: 19.4272,
+                lng: -98.9454,
+                hours: "10:00 - 21:00",
+                note: "Pollos asados al carbón, costillas y complementos para llevar."
+            },
+
+            // ================= BANCOS Y CAJEROS (14) =================
+            {
+                id: "bank-1",
+                category: "bank",
+                name: "Banco Azteca · San Lorenzo",
+                badge: "Banco y Cajero",
+                address: "Av. de las Torres, San Lorenzo, Chimalhuacán",
+                lat: 19.4244,
+                lng: -98.9518,
+                hours: "09:00 - 21:00",
+                note: "Sucursal y cajero muy cercano a CASA INOX con horario extendido."
+            },
+            {
+                id: "bank-2",
+                category: "bank",
+                name: "BBVA · Plaza Chimalhuacán",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. del Peñón, Plaza Chimalhuacán, Chimalhuacán",
+                lat: 19.4289,
+                lng: -98.9436,
+                hours: "08:30 - 16:00 (ATM 24h)",
+                note: "Sucursal bancaria y cajeros automáticos en zona comercial concurrida."
+            },
+            {
+                id: "bank-3",
+                category: "bank",
+                name: "Citibanamex · Av. del Peñón",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. del Peñón, Sta. María Nativitas, Chimalhuacán",
+                lat: 19.4258,
+                lng: -98.9469,
+                hours: "09:00 - 16:00 (ATM 24h)",
+                note: "Sucursal con ventanillas, practicajas y cajeros sobre avenida principal."
+            },
+            {
+                id: "bank-4",
+                category: "bank",
+                name: "Banorte · Zona Centro / Peñón",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. del Peñón, Barrio Xochitenco, Chimalhuacán",
+                lat: 19.4198,
+                lng: -98.9452,
+                hours: "09:00 - 16:00 (ATM 24h)",
+                note: "Atención a clientes, empresas y cajeros automáticos."
+            },
+            {
+                id: "bank-5",
+                category: "bank",
+                name: "Santander · Ciudad Jardín",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. Bordo de Xochiaca, Ciudad Jardín, Chimalhuacán",
+                lat: 19.4371,
+                lng: -98.9608,
+                hours: "09:00 - 16:00 (ATM 24h)",
+                note: "Sucursal y cajeros en plaza comercial con vigilancia."
+            },
+            {
+                id: "bank-6",
+                category: "bank",
+                name: "BanCoppel · Av. Nezahualcóyotl",
+                badge: "Banco y Cajero",
+                address: "Av. Nezahualcóyotl, San Lorenzo, Chimalhuacán",
+                lat: 19.4218,
+                lng: -98.9559,
+                hours: "09:00 - 20:00",
+                note: "Pagos, depósitos, transferencias y retiro en caja o cajero."
+            },
+            {
+                id: "bank-7",
+                category: "bank",
+                name: "Banco del Bienestar · Cabecera",
+                badge: "Sucursal Bancaria",
+                address: "Cabecera Municipal, Chimalhuacán",
+                lat: 19.4330,
+                lng: -98.9498,
+                hours: "09:00 - 16:30",
+                note: "Sucursal y cajero en la zona centro de Chimalhuacán."
+            },
+            {
+                id: "bank-8",
+                category: "bank",
+                name: "HSBC · Corredor Oriente",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. Bordo de Xochiaca, Ciudad Jardín, Chimalhuacán",
+                lat: 19.4382,
+                lng: -98.9632,
+                hours: "09:00 - 16:00 (ATM 24h)",
+                note: "Cajeros automáticos y sucursal sobre vialidad de alto flujo."
+            },
+            {
+                id: "bank-9",
+                category: "bank",
+                name: "Cajeros Multi-Red · Tienda Soriana",
+                badge: "Cajeros ATM",
+                address: "Av. del Peñón, Chimalhuacán",
+                lat: 19.4231,
+                lng: -98.9461,
+                hours: "07:00 - 22:00",
+                note: "Cajeros automáticos dentro de tienda de autoservicio."
+            },
+            {
+                id: "bank-10",
+                category: "bank",
+                name: "BanCoppel · Guerrero Chimalli",
+                badge: "Banco y Cajero",
+                address: "Av. Sindicalismo, Guerrero Chimalli, Chimalhuacán",
+                lat: 19.4158,
+                lng: -98.9531,
+                hours: "09:00 - 20:00",
+                note: "Opción bancaria al sur del municipio."
+            },
+            {
+                id: "bank-11",
+                category: "bank",
+                name: "BBVA · Av. Morelos / Centro",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. Morelos, San Pedro, Chimalhuacán",
+                lat: 19.4319,
+                lng: -98.9528,
+                hours: "08:30 - 16:00 (ATM 24h)",
+                note: "Sucursal y practicajas cerca del centro."
+            },
+            {
+                id: "bank-12",
+                category: "bank",
+                name: "Banco Azteca · Embarcadero",
+                badge: "Banco y Cajero",
+                address: "Av. del Peñón, Embarcadero, Chimalhuacán",
+                lat: 19.4131,
+                lng: -98.9479,
+                hours: "09:00 - 21:00",
+                note: "Sucursal y cajero en corredor sur."
+            },
+            {
+                id: "bank-13",
+                category: "bank",
+                name: "Cajero ATM · Plaza San Lorenzo",
+                badge: "Cajero Automático",
+                address: "Av. de las Torres, San Lorenzo, Chimalhuacán",
+                lat: 19.4268,
+                lng: -98.9504,
+                hours: "24 Horas",
+                note: "Cajero de rápido acceso cerca de la zona industrial/comercial."
+            },
+            {
+                id: "bank-14",
+                category: "bank",
+                name: "Banorte · Av. Patos / Xochiaca",
+                badge: "Banco y Cajeros ATM",
+                address: "Av. Patos, Xochiaca, Chimalhuacán",
+                lat: 19.4298,
+                lng: -98.9628,
+                hours: "09:00 - 16:00 (ATM 24h)",
+                note: "Cajeros y ventanilla en zona poniente del municipio."
+            },
+
+            // ================= ZONAS ROJAS / PRECAUCIÓN (12) =================
+            {
+                id: "danger-1",
+                category: "danger",
+                name: "Tramo Bordo / Canal sin alumbrado",
+                badge: "Zona Roja · Precaución",
+                address: "Tramo lateral del Canal / Bordo, Chimalhuacán",
+                lat: 19.4335,
+                lng: -98.9585,
+                hours: "Riesgo mayor de noche",
+                note: "Evita transitar a pie o en horas de poca luz; circula por avenidas principales."
+            },
+            {
+                id: "danger-2",
+                category: "danger",
+                name: "Calles interiores oscuras San Lorenzo",
+                badge: "Zona Roja · Nocturna",
+                address: "Calles cerradas / laterales de San Lorenzo",
+                lat: 19.4318,
+                lng: -98.9540,
+                hours: "Precaución noche y madrugada",
+                note: "Mantente sobre Av. de las Torres y vías iluminadas; no tomes atajos solitarios."
+            },
+            {
+                id: "danger-3",
+                category: "danger",
+                name: "Parte alta / laderas del Cerro Chimalhuache",
+                badge: "Zona Roja · Terreno y acceso",
+                address: "Laderas y brechas altas del Cerro Chimalhuache",
+                lat: 19.4065,
+                lng: -98.9320,
+                hours: "Precaución constante",
+                note: "Calles empinadas, tramos poco transitados y zonas de riesgo; evita subir sin conocer."
+            },
+            {
+                id: "danger-4",
+                category: "danger",
+                name: "Periferia / límites con zona de extracción",
+                badge: "Zona Roja · Aislada",
+                address: "Zona de bancos / laderas oriente-sur",
+                lat: 19.4090,
+                lng: -98.9265,
+                hours: "Evitar a pie o de noche",
+                note: "Área poco iluminada y con poca vigilancia peatonal; extrema precauciones."
+            },
+            {
+                id: "danger-5",
+                category: "danger",
+                name: "Calles cerradas zona Embarcadero sur",
+                badge: "Zona Roja · Precaución",
+                address: "Calles secundarias al sur del Embarcadero",
+                lat: 19.4080,
+                lng: -98.9415,
+                hours: "Riesgo mayor de noche",
+                note: "No ingreses a callejones sin salida ni calles sin alumbrado público."
+            },
+            {
+                id: "danger-6",
+                category: "danger",
+                name: "Retornos y pasos oscuros sobre Bordo",
+                badge: "Zona Roja · Vialidad",
+                address: "Tramos laterales de Av. Bordo de Xochiaca",
+                lat: 19.4275,
+                lng: -98.9760,
+                hours: "Precaución nocturna",
+                note: "Zonas de menor flujo peatonal y poca visibilidad; mantén ventanillas arriba y atención."
+            },
+            {
+                id: "danger-7",
+                category: "danger",
+                name: "Interiores poco transitados Xochiaca norte",
+                badge: "Zona Roja · Precaución",
+                address: "Calles interiores al norte de Xochiaca",
+                lat: 19.4348,
+                lng: -98.9675,
+                hours: "Riesgo en horarios tardíos",
+                note: "Evita caminar solo por calles cerradas o con poca iluminación."
+            },
+            {
+                id: "danger-8",
+                category: "danger",
+                name: "Zonas con poca luz cerca de canales",
+                badge: "Zona Roja · Iluminación",
+                address: "Inmediaciones de canal / vialidades secundarias",
+                lat: 19.4290,
+                lng: -98.9625,
+                hours: "Precaución tarde/noche",
+                note: "Algunas calles laterales tienen alumbrado deficiente; prioriza rutas principales."
+            },
+            {
+                id: "danger-9",
+                category: "danger",
+                name: "Calles estrechas al oriente de Cabecera",
+                badge: "Zona Roja · Precaución",
+                address: "Calles secundarias al oriente de Cabecera Municipal",
+                lat: 19.4245,
+                lng: -98.9295,
+                hours: "Evitar de noche",
+                note: "Tramos angostos y poco iluminados; no circules a pie tarde por la noche."
+            },
+            {
+                id: "danger-10",
+                category: "danger",
+                name: "Pasos solitarios rumbo a laderas altas",
+                badge: "Zona Roja · Aislada",
+                address: "Calles de ascenso hacia zonas altas",
+                lat: 19.4125,
+                lng: -98.9310,
+                hours: "Precaución constante",
+                note: "Poca afluencia de personas en ciertas horas; usa transporte seguro y avenidas."
+            },
+            {
+                id: "danger-11",
+                category: "danger",
+                name: "Laterales oscuras cerca de límite poniente",
+                badge: "Zona Roja · Nocturna",
+                address: "Calles secundarias al poniente de Chimalhuacán",
+                lat: 19.4175,
+                lng: -98.9685,
+                hours: "Riesgo mayor de noche",
+                note: "Evita calles solitarias después de oscurecer y no uses cajeros aislados."
+            },
+            {
+                id: "danger-12",
+                category: "danger",
+                name: "Desviaciones y Obras en Vialidades Locales",
+                badge: "Zona Roja · Precaución Vial",
+                address: "Calles con trabajos de drenaje o repavimentación, Chimalhuacán",
+                lat: 19.4348,
+                lng: -98.9445,
+                hours: "Variable",
+                note: "Posibles reducciones de carril o grava suelta; circula a baja velocidad."
+            }
+        ];
+
+        // Fórmula Haversine para calcular distancia real en km desde CASA INOX
+        function calcDistanceKm(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a =
+                Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+                Math.cos(lat1 * Math.PI / 180) * Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) * Math.sin(dLon / 2);
+            return R * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+        }
+
+        // Construir catálogo enriquecido y ordenado desde cualquier lista de lugares
+        function buildEnrichedPlaces(rawPlaces) {
+            const source = Array.isArray(rawPlaces) && rawPlaces.length > 0 ? rawPlaces : PLACES;
+            return source
+                .filter(place =>
+                    place &&
+                    typeof place.lat === "number" &&
+                    !Number.isNaN(place.lat) &&
+                    typeof place.lng === "number" &&
+                    !Number.isNaN(place.lng)
+                )
+                .map(place => {
+                    const dist = calcDistanceKm(ORIGIN.lat, ORIGIN.lng, place.lat, place.lng);
+                    const driveMin = Math.max(2, Math.round((dist / 24) * 60));
+                    const walkMin = Math.max(4, Math.round((dist / 4.5) * 60));
+                    return {
+                        ...place,
+                        distanceKm: dist,
+                        driveMin,
+                        walkMin
+                    };
+                })
+                .sort((a, b) => a.distanceKm - b.distanceKm);
+        }
+
+        // Catálogo activo (inicia con PLACES y se actualiza si existe lugares.json)
+        let ENRICHED_PLACES = buildEnrichedPlaces(PLACES);
+        const EXTERNAL_PLACES_URL = "./lugares.json";
+
+        // Cargar o refrescar lugares y zonas rojas desde lugares.json si está disponible
+        async function syncExternalPlaces(showFeedback = false) {
+            const syncIcon = document.getElementById("sync-icon");
+            if (syncIcon) syncIcon.classList.add("fa-spin");
+
+            try {
+                const response = await fetch(`${EXTERNAL_PLACES_URL}?t=${Date.now()}`, {
+                    cache: "no-store"
+                });
+                if (!response.ok) {
+                    throw new Error(`HTTP ${response.status}`);
+                }
+
+                const payload = await response.json();
+                const items = Array.isArray(payload) ? payload : payload.places;
+                if (!Array.isArray(items) || items.length === 0) {
+                    throw new Error("Formato de lugares.json inválido");
+                }
+
+                ENRICHED_PLACES = buildEnrichedPlaces(items);
+                clearActiveRoute();
+                renderPlaces();
+
+                if (showFeedback) {
+                    const titleEl = document.getElementById("sheet-title");
+                    if (titleEl) {
+                        const prev = titleEl.textContent;
+                        titleEl.textContent = "Actualizado desde lugares.json";
+                        setTimeout(() => renderPlaces(), 1800);
+                    }
+                }
+            } catch (err) {
+                // Si aún no creas lugares.json o abres el archivo en local, mantiene PLACES sin romper nada
+                if (showFeedback) {
+                    renderPlaces();
+                }
+            } finally {
+                if (syncIcon) syncIcon.classList.remove("fa-spin");
+            }
+        }
+
+        // Estado global de la aplicación
+        const STORAGE_NAME_KEY = "chimalhuacan_user_name";
+        let currentCategory = "all";
+        let currentSearch = "";
+        let isFilterOpen = false;
+        let isSheetExpanded = false;
+        let isSatelliteStyle = false;
+
+        // Estado de cámara del mapa pintado (pan y zoom)
+        let scale = 0.85;
+        let panX = -160;
+        let panY = -120;
+        let isDragging = false;
+        let dragStartX = 0;
+        let dragStartY = 0;
+
+        // Actualizar saludo "Hola, [Nombre]"
+        function updateGreetingDisplay(name) {
+            const clean = (name || "").trim() || "Invitado";
+            const greetingEl = document.getElementById("greeting-text");
+            if (greetingEl) {
+                greetingEl.textContent = `Hola, ${clean}`;
+            }
+        }
+
+        // Abrir modal para ingresar o cambiar nombre
+        function openNameModal() {
+            const modal = document.getElementById("name-modal");
+            const input = document.getElementById("user-name-input");
+            const saved = localStorage.getItem(STORAGE_NAME_KEY) || "";
+            if (input) {
+                input.value = saved;
+            }
+            if (modal) {
+                modal.classList.remove("hidden");
+                setTimeout(() => input && input.focus(), 50);
+            }
+        }
+
+        // Guardar nombre y entrar al mapa
+        function submitUserName(event) {
+            event.preventDefault();
+            const input = document.getElementById("user-name-input");
+            const rawName = (input ? input.value : "").trim();
+            const finalName = rawName || "Invitado";
+            localStorage.setItem(STORAGE_NAME_KEY, finalName);
+            updateGreetingDisplay(finalName);
+
+            const modal = document.getElementById("name-modal");
+            if (modal) {
+                modal.classList.add("hidden");
+            }
+        }
+
+        // Inicializar saludo al cargar la página
+        function initUserSession() {
+            const savedName = localStorage.getItem(STORAGE_NAME_KEY);
+            if (savedName && savedName.trim()) {
+                updateGreetingDisplay(savedName.trim());
+                document.getElementById("name-modal").classList.add("hidden");
+            } else {
+                updateGreetingDisplay("Invitado");
+                openNameModal();
+            }
+        }
+
+        // Conversión de coordenadas geográficas de Chimalhuacán a píxeles del lienzo (1600x1100)
+        // CASA INOX (19.4238, -98.9524) queda en (680, 455) sobre Av. de las Torres
+        function geoToMapXY(lat, lng) {
+            const originLat = ORIGIN.lat;
+            const originLng = ORIGIN.lng;
+            const baseX = 680;
+            const baseY = 455;
+
+            const pxPerLng = 11500;
+            const pxPerLat = 13500;
+
+            const x = baseX + (lng - originLng) * pxPerLng;
+            const y = baseY - (lat - originLat) * pxPerLat;
+
+            return {
+                x: Math.max(90, Math.min(1510, x)),
+                y: Math.max(90, Math.min(1010, y))
+            };
+        }
+
+        // Aplicar transformación de zoom y desplazamiento al mapa
+        function applyMapTransform() {
+            const stage = document.getElementById("map-stage");
+            if (stage) {
+                stage.style.transform = `translate(${panX}px, ${panY}px) scale(${scale})`;
+            }
+        }
+
+        function zoomMap(factor) {
+            const nextScale = Math.max(0.55, Math.min(1.85, scale * factor));
+            const viewport = document.getElementById("map-viewport");
+            const cx = viewport.clientWidth / 2;
+            const cy = viewport.clientHeight / 2;
+
+            panX = cx - ((cx - panX) * (nextScale / scale));
+            panY = cy - ((cy - panY) * (nextScale / scale));
+            scale = nextScale;
+            applyMapTransform();
+        }
+
+        function centerMapOnPoint(x, y, targetScale = 1.0) {
+            const viewport = document.getElementById("map-viewport");
+            scale = targetScale;
+            panX = viewport.clientWidth / 2 - x * scale;
+            panY = (viewport.clientHeight * 0.36) - y * scale;
+            applyMapTransform();
+        }
+
+        // Configurar arrastre con ratón y touch en el mapa pintado
+        function initMap() {
+            const viewport = document.getElementById("map-viewport");
+            const pinsLayer = document.getElementById("svg-pins-layer");
+
+            // Dibujar pin fijo de CASA INOX
+            const originPos = geoToMapXY(ORIGIN.lat, ORIGIN.lng);
+            const originEl = document.createElement("div");
+            originEl.className = "custom-pin origin-pin pointer-events-auto cursor-pointer";
+            originEl.style.left = `${originPos.x}px`;
+            originEl.style.top = `${originPos.y}px`;
+            originEl.innerHTML = `<i class="fa-solid fa-industry"></i><span class="pin-label">CASA INOX</span>`;
+            originEl.onclick = (e) => {
+                e.stopPropagation();
+                resetToOrigin();
+            };
+            pinsLayer.appendChild(originEl);
+
+            // Eventos de ratón para mover el mapa
+            viewport.addEventListener("mousedown", (e) => {
+                if (e.target.closest(".custom-pin")) return;
+                isDragging = true;
+                dragStartX = e.clientX - panX;
+                dragStartY = e.clientY - panY;
+            });
+
+            window.addEventListener("mousemove", (e) => {
+                if (!isDragging) return;
+                panX = e.clientX - dragStartX;
+                panY = e.clientY - dragStartY;
+                applyMapTransform();
+            });
+
+            window.addEventListener("mouseup", () => {
+                isDragging = false;
+            });
+
+            // Eventos táctiles para mover el mapa en celular
+            viewport.addEventListener("touchstart", (e) => {
+                if (e.target.closest(".custom-pin")) return;
+                if (e.touches.length === 1) {
+                    isDragging = true;
+                    dragStartX = e.touches[0].clientX - panX;
+                    dragStartY = e.touches[0].clientY - panY;
+                }
+            }, { passive: true });
+
+            viewport.addEventListener("touchmove", (e) => {
+                if (!isDragging || e.touches.length !== 1) return;
+                panX = e.touches[0].clientX - dragStartX;
+                panY = e.touches[0].clientY - dragStartY;
+                applyMapTransform();
+            }, { passive: true });
+
+            viewport.addEventListener("touchend", () => {
+                isDragging = false;
+            });
+
+            centerMapOnPoint(originPos.x, originPos.y, 0.88);
+        }
+
+        // Alternar apariencia visual del mapa pintado (Calles / Vista aérea simulada)
+        function toggleMapLayer() {
+            isSatelliteStyle = !isSatelliteStyle;
+            const viewport = document.getElementById("map-viewport");
+            const label = document.getElementById("layer-label");
+            const icon = document.getElementById("layer-icon");
+
+            if (isSatelliteStyle) {
+                viewport.style.filter = "contrast(1.06) saturate(1.22) brightness(0.95)";
+                if (label) label.textContent = "Aérea";
+                if (icon) icon.className = "fa-solid fa-earth-americas text-emerald-600";
+            } else {
+                viewport.style.filter = "none";
+                if (label) label.textContent = "Calles";
+                if (icon) icon.className = "fa-solid fa-layer-group text-blue-600";
+            }
+        }
+
+        // Dibujar pines y círculos de zonas rojas en nuestro mapa pintado
+        function renderMapMarkers(filteredPlaces) {
+            const pinsLayer = document.getElementById("svg-pins-layer");
+            const dangerSvgLayer = document.getElementById("svg-danger-layer");
+            if (!pinsLayer || !dangerSvgLayer) return;
+
+            Array.from(pinsLayer.querySelectorAll(".place-pin")).forEach(el => el.remove());
+            dangerSvgLayer.innerHTML = "";
+
+            filteredPlaces.forEach(place => {
+                const pos = geoToMapXY(place.lat, place.lng);
+                const meta = getCategoryMeta(place.category);
+                const colorHex = place.category === "cafe" ? "#059669"
+                    : place.category === "restaurant" ? "#f59e0b"
+                    : place.category === "bank" ? "#4f46e5"
+                    : "#e11d48";
+
+                if (place.category === "danger") {
+                    const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+                    circle.setAttribute("cx", pos.x);
+                    circle.setAttribute("cy", pos.y);
+                    circle.setAttribute("r", "54");
+                    circle.setAttribute("fill", "rgba(244, 63, 94, 0.18)");
+                    circle.setAttribute("stroke", "#e11d48");
+                    circle.setAttribute("stroke-width", "2.5");
+                    circle.setAttribute("stroke-dasharray", "6,5");
+                    dangerSvgLayer.appendChild(circle);
+                }
+
+                const pin = document.createElement("button");
+                pin.type = "button";
+                pin.className = "custom-pin place-pin pointer-events-auto cursor-pointer";
+                pin.style.left = `${pos.x}px`;
+                pin.style.top = `${pos.y}px`;
+                pin.style.backgroundColor = colorHex;
+                pin.title = place.name;
+                pin.innerHTML = `<i class="fa-solid ${meta.icon}"></i><span class="pin-label">${place.distanceKm.toFixed(1)} km</span>`;
+                pin.onclick = (e) => {
+                    e.stopPropagation();
+                    goToPlace(place.id);
+                };
+
+                pinsLayer.appendChild(pin);
+            });
+        }
+
+        // Centrar nuevamente en CASA INOX
+        function resetToOrigin() {
+            clearActiveRoute();
+            const originPos = geoToMapXY(ORIGIN.lat, ORIGIN.lng);
+            centerMapOnPoint(originPos.x, originPos.y, 0.95);
+        }
+
+        // Trazar caminito por el mapa pintado desde CASA INOX hasta el destino
+        function drawStreetPath(place) {
+            const routeSvgLayer = document.getElementById("svg-route-layer");
+            if (!routeSvgLayer) return;
+            routeSvgLayer.innerHTML = "";
+
+            const start = geoToMapXY(ORIGIN.lat, ORIGIN.lng);
+            const end = geoToMapXY(place.lat, place.lng);
+            const lineColor = place.category === "danger" ? "#e11d48" : "#2563eb";
+
+            const midX = end.x;
+            const midY = start.y;
+            const d = `M ${start.x} ${start.y} L ${midX} ${midY} L ${end.x} ${end.y}`;
+
+            const outerPath = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            outerPath.setAttribute("d", d);
+            outerPath.setAttribute("fill", "none");
+            outerPath.setAttribute("stroke", "#ffffff");
+            outerPath.setAttribute("stroke-width", "9");
+            outerPath.setAttribute("stroke-linecap", "round");
+            outerPath.setAttribute("stroke-linejoin", "round");
+            routeSvgLayer.appendChild(outerPath);
+
+            const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+            path.setAttribute("d", d);
+            path.setAttribute("fill", "none");
+            path.setAttribute("stroke", lineColor);
+            path.setAttribute("stroke-width", "5");
+            path.setAttribute("stroke-linecap", "round");
+            path.setAttribute("stroke-linejoin", "round");
+            routeSvgLayer.appendChild(path);
+
+            const endDot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+            endDot.setAttribute("cx", end.x);
+            endDot.setAttribute("cy", end.y);
+            endDot.setAttribute("r", "9");
+            endDot.setAttribute("fill", lineColor);
+            endDot.setAttribute("stroke", "#ffffff");
+            endDot.setAttribute("stroke-width", "3");
+            routeSvgLayer.appendChild(endDot);
+
+            const centerX = (start.x + end.x) / 2;
+            const centerY = (start.y + end.y) / 2;
+            centerMapOnPoint(centerX, centerY, 0.82);
+        }
+
+        function clearActiveRoute() {
+            document.getElementById("route-banner").classList.add("hidden");
+            const routeSvgLayer = document.getElementById("svg-route-layer");
+            if (routeSvgLayer) {
+                routeSvgLayer.innerHTML = "";
+            }
+        }
+
+        // Abrir o cerrar pestañita desplegable de filtros
+        function toggleFilterDrawer() {
+            isFilterOpen = !isFilterOpen;
+            const drawer = document.getElementById("filter-drawer");
+            const chevron = document.getElementById("filter-chevron");
+            drawer.classList.toggle("hidden", !isFilterOpen);
+            chevron.style.transform = isFilterOpen ? "rotate(180deg)" : "rotate(0deg)";
+        }
+
+        // Seleccionar categoría desde pestaña o chip rápido
+        function selectCategory(cat) {
+            currentCategory = cat;
+
+            document.querySelectorAll(".quick-chip").forEach(btn => {
+                const isActive = btn.getAttribute("data-chip") === cat;
+                if (isActive) {
+                    btn.className = "quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-slate-900 text-white transition";
+                } else {
+                    const isDanger = btn.getAttribute("data-chip") === "danger";
+                    btn.className = isDanger
+                        ? "quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-white/95 text-rose-700 border border-rose-200 hover:bg-rose-50 transition"
+                        : "quick-chip shrink-0 px-3 py-1.5 rounded-full text-xs font-bold shadow-sm bg-white/95 text-slate-700 border border-slate-200 hover:border-blue-400 transition";
+                }
+            });
+
+            document.querySelectorAll(".drawer-cat-btn").forEach(btn => {
+                const isActive = btn.getAttribute("data-cat") === cat;
+                btn.classList.toggle("bg-slate-900", isActive);
+                btn.classList.toggle("text-white", isActive);
+                btn.classList.toggle("border-slate-900", isActive);
+                btn.classList.toggle("bg-white", !isActive);
+                btn.classList.toggle("text-slate-800", !isActive);
+                btn.classList.toggle("border-slate-200", !isActive);
+            });
+
+            clearActiveRoute();
+            const originPos = geoToMapXY(ORIGIN.lat, ORIGIN.lng);
+            centerMapOnPoint(originPos.x, originPos.y, cat === "all" ? 0.82 : 0.9);
+
+            renderPlaces();
+        }
+
+        // Búsqueda por texto
+        function handleSearch(val) {
+            currentSearch = val.trim().toLowerCase();
+            document.getElementById("clear-search-btn").classList.toggle("hidden", currentSearch.length === 0);
+            renderPlaces();
+        }
+
+        function clearSearch() {
+            const input = document.getElementById("search-input");
+            input.value = "";
+            handleSearch("");
+        }
+
+        // Seleccionar un lugar y trazar el caminito desde CASA INOX
+        function goToPlace(placeId) {
+            const place = ENRICHED_PLACES.find(p => p.id === placeId);
+            if (!place) return;
+
+            document.getElementById("route-dest-name").textContent = place.name;
+            document.getElementById("route-dest-addr").textContent = place.address;
+            document.getElementById("route-dist").textContent = `${place.distanceKm.toFixed(1)} km`;
+            document.getElementById("route-drive").textContent = `${place.driveMin} min`;
+            document.getElementById("route-walk").textContent = `${place.walkMin} min`;
+
+            const gmapsAppUrl = `https://www.google.com/maps/dir/?api=1&origin=${ORIGIN.lat},${ORIGIN.lng}&destination=${place.lat},${place.lng}&travelmode=driving`;
+            document.getElementById("btn-open-gmaps-dir").href = gmapsAppUrl;
+
+            document.getElementById("route-banner").classList.remove("hidden");
+
+            drawStreetPath(place);
+
+            if (isSheetExpanded) {
+                toggleSheetExpand();
+            }
+        }
+
+        // Estilos visuales por categoría
+        function getCategoryMeta(cat) {
+            switch (cat) {
+                case "cafe":
+                    return { icon: "fa-mug-hot", badgeBg: "bg-emerald-100 text-emerald-800", iconBg: "bg-emerald-600 text-white" };
+                case "restaurant":
+                    return { icon: "fa-utensils", badgeBg: "bg-amber-100 text-amber-800", iconBg: "bg-amber-500 text-white" };
+                case "bank":
+                    return { icon: "fa-building-columns", badgeBg: "bg-indigo-100 text-indigo-800", iconBg: "bg-indigo-600 text-white" };
+                case "danger":
+                    return { icon: "fa-triangle-exclamation", badgeBg: "bg-rose-100 text-rose-800", iconBg: "bg-rose-600 text-white" };
+                default:
+                    return { icon: "fa-location-dot", badgeBg: "bg-slate-100 text-slate-800", iconBg: "bg-slate-700 text-white" };
+            }
+        }
+
+        // Renderizar tarjetas en el panel inferior y sincronizar marcadores del mapa
+        function renderPlaces() {
+            const listEl = document.getElementById("places-list");
+            const titleEl = document.getElementById("sheet-title");
+            const badgeEl = document.getElementById("sheet-count-badge");
+
+            const filtered = ENRICHED_PLACES.filter(p => {
+                const matchCat = currentCategory === "all" || p.category === currentCategory;
+                const matchText = !currentSearch ||
+                    p.name.toLowerCase().includes(currentSearch) ||
+                    p.address.toLowerCase().includes(currentSearch) ||
+                    p.badge.toLowerCase().includes(currentSearch) ||
+                    p.note.toLowerCase().includes(currentSearch);
+                return matchCat && matchText;
+            });
+
+            const catNames = {
+                all: "Todos los puntos",
+                cafe: "Cafeterías y Starbucks",
+                restaurant: "Restaurantes",
+                bank: "Bancos y Cajeros",
+                danger: "Zonas Rojas (Precaución)"
+            };
+
+            titleEl.textContent = catNames[currentCategory];
+            badgeEl.textContent = filtered.length;
+
+            renderMapMarkers(filtered);
+
+            if (filtered.length === 0) {
+                listEl.innerHTML = `
+                    <div class="text-center py-8 px-4 bg-white rounded-2xl border border-slate-200">
+                        <i class="fa-solid fa-location-crosshairs text-2xl text-slate-300 mb-2"></i>
+                        <p class="text-sm font-bold text-slate-700">No se encontraron lugares</p>
+                        <p class="text-xs text-slate-500 mt-1">Prueba cambiando el filtro o limpiando la búsqueda.</p>
+                    </div>
+                `;
+                return;
+            }
+
+            listEl.innerHTML = filtered.map(place => {
+                const meta = getCategoryMeta(place.category);
+                const isDanger = place.category === "danger";
+
+                return `
+                    <div onclick="goToPlace('${place.id}')"
+                        class="bg-white rounded-2xl p-3 border ${isDanger ? 'border-rose-200 hover:border-rose-400' : 'border-slate-200/90 hover:border-blue-400'} shadow-sm hover:shadow-md transition cursor-pointer active:scale-[0.99]">
+                        <div class="flex items-start gap-3">
+                            <div class="w-10 h-10 rounded-xl ${meta.iconBg} flex items-center justify-center shrink-0 shadow-sm mt-0.5">
+                                <i class="fa-solid ${meta.icon} text-sm"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <div class="flex items-start justify-between gap-2">
+                                    <h4 class="text-sm font-extrabold text-slate-900 leading-snug">${place.name}</h4>
+                                    <span class="shrink-0 text-xs font-extrabold ${isDanger ? 'text-rose-600' : 'text-blue-600'}">${place.distanceKm.toFixed(1)} km</span>
+                                </div>
+
+                                <div class="flex items-center gap-1.5 flex-wrap mt-1">
+                                    <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${meta.badgeBg}">${place.badge}</span>
+                                    <span class="text-[10px] text-slate-500 font-medium">
+                                        <i class="fa-regular fa-clock mr-0.5"></i>${place.hours}
+                                    </span>
+                                </div>
+
+                                <p class="text-xs text-slate-600 mt-1.5 line-clamp-1">
+                                    <i class="fa-solid fa-map-pin text-slate-400 mr-1"></i>${place.address}
+                                </p>
+                                <p class="text-[11px] text-slate-500 mt-1 line-clamp-2">${place.note}</p>
+
+                                <div class="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[11px]">
+                                    <span class="text-slate-500 font-medium">
+                                        <i class="fa-solid fa-car mr-1 text-slate-400"></i>~${place.driveMin} min · <i class="fa-solid fa-person-walking mx-1 text-slate-400"></i>~${place.walkMin} min
+                                    </span>
+                                    <span class="font-bold ${isDanger ? 'text-rose-600' : 'text-blue-600'} flex items-center gap-1">
+                                        Ver caminito <i class="fa-solid fa-arrow-right text-[10px]"></i>
+                                    </span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                `;
+            }).join("");
+        }
+
+        // Expandir o contraer panel inferior
+        function toggleSheetExpand() {
+            isSheetExpanded = !isSheetExpanded;
+            const sheet = document.getElementById("bottom-sheet");
+            const text = document.getElementById("sheet-toggle-text");
+            const icon = document.getElementById("sheet-toggle-icon");
+
+            if (isSheetExpanded) {
+                sheet.style.height = "72vh";
+                text.textContent = "Reducir lista";
+                icon.className = "fa-solid fa-chevron-down text-[10px]";
+            } else {
+                sheet.style.height = "41vh";
+                text.textContent = "Expandir lista";
+                icon.className = "fa-solid fa-chevron-up text-[10px]";
+            }
+        }
+
+        // Iniciar aplicación al cargar
+        window.onload = function() {
+            initUserSession();
+            initMap();
+            renderPlaces();
+            syncExternalPlaces(false);
+        };
+    </script>
+</body>
+</html>
